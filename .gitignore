@@ -27,6 +27,9 @@ wheels/
 htmlcov/
 *.log
 logs/
+outputs/
+rsl_rl_lib/
 .vscode/
 .idea/
 *.png
+!docs/images/*.png
