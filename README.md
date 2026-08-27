@@ -1,134 +1,143 @@
-# 🤖 Humanoid RL: 31-DoF Bipedal Locomotion & In-Place Jumping
+# LimX Oli 31-DoF Humanoid: Locomotion & In-Place Jumping via IsaacLab (PPO)
 
-[![Isaac Sim](https://img.shields.io/badge/NVIDIA-Isaac%20Sim%204.0-76B900?logo=nvidia&logoColor=white)](https://developer.nvidia.com/isaac-sim)
-[![IsaacLab](https://img.shields.io/badge/Framework-IsaacLab-blue)](https://isaac-sim.github.io/IsaacLab/)
-[![RSL-RL](https://img.shields.io/badge/RL-RSL--RL%20(PPO)-orange)](https://github.com/leggedrobotics/rsl_rl)
-[![Robot](https://img.shields.io/badge/Robot-LimX%20Oli%20(31--DoF)-darkgreen)](https://www.limxdynamics.com/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-
-An end-to-end deep reinforcement learning project for training dynamic **bipedal walking** and **explosive in-place vertical jumping** behaviors on the **31-Degree-of-Freedom LimX Oli Humanoid Robot** using **NVIDIA Isaac Sim 4.0**, **IsaacLab**, and **RSL-RL (PPO)**.
+Reinforcement learning implementation for bipedal locomotion (forward/lateral walking) and explosive in-place vertical jumping on the **LimX Oli (HU_D04)** 31-DoF humanoid robot using **NVIDIA Isaac Sim 4.0**, **IsaacLab**, and **RSL-RL (PPO)**.
 
 ---
 
-## 📽️ Demos
+## Demonstrations
 
-| 🚶 Dynamic Walking Locomotion | 🦿 In-Place Explosive Jumping |
+### Simulation Demos
+
+| Forward Walking (1.5 m/s) | In-Place Explosive Jumping |
 | :---: | :---: |
-| ![Humanoid Walking Demo](videos/walking_demo.gif) | ![Humanoid Jumping Demo](videos/jumping_demo.gif) |
-| *Stable forward stride at 1.5 m/s with natural arm swing and gait synchronization.* | *Dynamic crouching, explosive vertical elevation ($v_z > 1.4\text{ m/s}$), and balanced landing.* |
+| ![Walking Demo](videos/walking_demo.gif) | ![Jumping Demo](videos/jumping_demo.gif) |
+| *Stable bipedal gait with arm swing synchronization* | *Crouching, vertical thrust (v_z > 1.4 m/s), and balanced landing* |
 
 ---
 
-## 🌟 Key Highlights & Achievements
+## Visual Sequence Analysis
 
-- **31-DoF Full-Body Articulation**: Full control over 31 actuated degrees of freedom (legs, waist, arms, and wrists).
-- **Fast GPU Simulation**: Achieved **7,500+ FPS** simulation throughput using GPU-accelerated PhysX tensors across 2048 parallel environments on an NVIDIA RTX 4090.
-- **Custom MDP Reward Engineering**:
-  - **Walking**: Gait phase matching, foot clearance, torso velocity tracking, and joint torque smoothness penalties.
-  - **In-Place Jumping**: High-weight vertical elevation (`root_height_max: 15.0`), takeoff velocity (`root_vertical_velocity: 10.0`), and zero horizontal drift penalties (`horizontal_drift: -4.0`).
-- **Sim-to-Real Ready Domain Randomization**: Joint friction, payload mass perturbations, actuator damping, and observation noise.
+### 1. Locomotion Gait Cycle
+Simulation snapshots during forward walking showing foot clearance and body balance:
+
+| Contact Phase | Single Support / Swing | Dual Support | Stride Transition |
+| :---: | :---: | :---: | :---: |
+| ![Gait 0](docs/images/walking_frame_0.jpg) | ![Gait 1](docs/images/walking_frame_1.jpg) | ![Gait 2](docs/images/walking_frame_2.jpg) | ![Gait 3](docs/images/walking_frame_3.jpg) |
+
+### 2. Vertical Jump Progression
+Sequence from standing balance to deep crouching, aerial takeoff, and landing recovery:
+
+| Standing Posture | Pre-Jump Crouch | Peak Elevation / Air Clearance | Touchdown & Stabilization |
+| :---: | :---: | :---: | :---: |
+| ![Jump 0](docs/images/jump_frame_0.jpg) | ![Jump 1](docs/images/jump_frame_1.jpg) | ![Jump 2](docs/images/jump_frame_2.jpg) | ![Jump 3](docs/images/jump_frame_3.jpg) |
 
 ---
 
-## 🏗️ System Architecture
+## System Details
 
-```mermaid
-graph TD
-    A[Environment: IsaacLab / Isaac Sim 4.0] -->|Observations: Joint Pos, Vel, Base IMU, Target Cmds| B[Actor-Critic Network: MLP 512-256-128]
-    B -->|Actions: 31-DoF Joint Position Targets| C[PD Actuator Controller]
-    C -->|Torques| A
-    D[RSL-RL PPO Algorithm] -->|PPO Generalized Advantage Estimation & Policy Update| B
-    E[Reward Manager] -->|Vertical Height, Air-Time, Gait, Drift Penalty| D
+### Robot Hardware Model
+* **Model:** LimX Dynamics Oli Humanoid (`HU_D04`)
+* **Total Actuated DoF:** 31
+  * **Legs:** 2 x 6 = 12 DoF (Hip Yaw, Roll, Pitch, Knee Pitch, Ankle Pitch, Ankle Roll)
+  * **Waist:** 3 DoF (Yaw, Roll, Pitch)
+  * **Arms:** 2 x 7 = 14 DoF (Shoulder Pitch, Roll, Yaw, Elbow Pitch, Wrist Yaw, Roll, Pitch)
+  * **Head / Neck:** 2 DoF
+
+### Simulation Environment
+* **Platform:** NVIDIA Isaac Sim 4.0 + IsaacLab
+* **Physics Engine:** GPU PhysX 5 Tensor API
+* **Simulation Step:** 200 Hz (dt = 0.005 s)
+* **Policy Rate:** 50 Hz (Decimation = 4)
+* **Parallel Environments:** 2048 envs on single NVIDIA RTX 4090 (~7,600 FPS throughput)
+
+---
+
+## Reward Formulation
+
+### 1. Locomotion (Walking)
+* **Velocity Tracking:** Exponential kernels on linear velocity (v_x, v_y) and yaw rate (omega_z).
+* **Gait Shaping:** Periodic contact phase rewards, foot air-time incentives, and foot clearance height targets.
+* **Energy & Regularization:** L2 penalties on joint torques, joint acceleration, action rate of change, and joint limit violations.
+
+### 2. In-Place Jumping
+* **Vertical Elevation (w=15.0):** Maximizes root height above nominal standing height (z_0 = 0.72 m).
+* **Takeoff Velocity (w=10.0):** Rewards explosive positive vertical velocity max(0, v_z).
+* **In-Place Constraint (w=-4.0):** Heavy L2 penalty on planar horizontal drift to keep the robot centered.
+* **Orientation Penalty (w=-0.1):** Penalizes torso roll and pitch deviations.
+
+---
+
+## Directory Layout
+
 ```
-
----
-
-## 📁 Repository Structure
-
-```
-├── checkpoints/                        # Trained PyTorch policy weights
-│   ├── humanoid_walking_model_5998.pt  # 5,998 iterations walking model
-│   └── humanoid_jumping_model_6200.pt  # In-place explosive jumping model
-├── videos/                             # Video and GIF demonstrations
-│   ├── walking_demo.gif
-│   ├── walking_demo.mp4
-│   ├── jumping_demo.gif
-│   └── jumping_demo.mp4
+├── checkpoints/
+│   ├── humanoid_walking_model_5998.pt    # Pretrained walking policy (5,998 iterations)
+│   └── humanoid_jumping_model_6200.pt    # Pretrained in-place jumping policy
+├── docs/
+│   └── images/                           # High-resolution simulation screenshots
+├── videos/
+│   ├── walking_demo.gif                  # Walking GIF demo
+│   └── jumping_demo.gif                  # Jumping GIF demo
 ├── source/
 │   └── limx_rl_forge/
 │       └── tasks/locomotion/
-│           ├── mdp/                    # Custom MDP rewards, observations & terminations
-│           │   ├── rewards.py
-│           │   ├── observations.py
-│           │   └── terminations.py
-│           └── robots/oli/31dof/       # Robot-specific environment definitions
-│               ├── velocity_env_cfg.py # Walking environment & reward config
-│               └── jump_env_cfg.py     # In-place jumping environment config
+│           ├── mdp/                      # Custom rewards, observations, and terminations
+│           └── robots/oli/31dof/         # Environment & reward configurations
 ├── scripts/
 │   └── rsl_rl/
-│       ├── train.py                    # RSL-RL training entry point
-│       ├── play.py                     # Visual playback and headless video rendering
-│       └── wrappers.py                 # IsaacLab-to-RSL-RL tensor wrappers
+│       ├── train.py                      # PPO training script
+│       ├── play.py                       # Policy evaluation & rendering script
+│       └── wrappers.py                   # Tensor observation/action wrappers
 └── README.md
 ```
 
 ---
 
-## 🚀 Quickstart & Inference
+## Quickstart
 
-### 1. Requirements
-- Ubuntu 22.04 LTS
-- NVIDIA Driver >= 535 with CUDA 12.x
-- [NVIDIA Isaac Sim 4.0.0](https://developer.nvidia.com/isaac-sim)
-- [IsaacLab](https://isaac-sim.github.io/IsaacLab/)
-
-### 2. Running Pretrained Policies
-
-#### 🚶 Play Walking Policy
+### Environment Setup
+1. Install [NVIDIA Isaac Sim 4.0](https://developer.nvidia.com/isaac-sim).
+2. Install [IsaacLab](https://isaac-sim.github.io/IsaacLab/).
+3. Clone this repository:
 ```bash
-./isaac-sim/python.sh scripts/rsl_rl/play.py \
+git clone https://github.com/enesemreozturk61/humanoid-rl-isaaclab.git
+cd humanoid-rl-isaaclab
+pip install -e source/limx_rl_forge
+```
+
+### Running Pretrained Policies
+
+#### Play Walking Policy
+```bash
+python scripts/rsl_rl/play.py \
     --task LimX-Oli-31dof-Velocity-Play \
     --checkpoint checkpoints/humanoid_walking_model_5998.pt \
     --num_envs 1
 ```
 
-#### 🦿 Play Jumping Policy
+#### Play Jumping Policy
 ```bash
-./isaac-sim/python.sh scripts/rsl_rl/play.py \
+python scripts/rsl_rl/play.py \
     --task LimX-Oli-31dof-Jump-Play \
     --checkpoint checkpoints/humanoid_jumping_model_6200.pt \
     --num_envs 1
 ```
 
-### 3. Training from Scratch
+### Training
 
-#### Train Walking Policy
 ```bash
-./isaac-sim/python.sh scripts/rsl_rl/train.py \
-    --task LimX-Oli-31dof-Velocity \
-    --headless
-```
+# Train walking policy from scratch
+python scripts/rsl_rl/train.py --task LimX-Oli-31dof-Velocity --headless
 
-#### Train Jumping Policy (Fine-Tuning from Walking Base)
-```bash
-./isaac-sim/python.sh scripts/rsl_rl/train.py \
+# Fine-tune jumping policy from walking checkpoint
+python scripts/rsl_rl/train.py \
     --task LimX-Oli-31dof-Jump \
     --resume \
-    --load_run <run_timestamp> \
-    --checkpoint model_5998.pt \
+    --checkpoint checkpoints/humanoid_walking_model_5998.pt \
     --headless
 ```
 
 ---
 
-## 🔬 Reward Formulation (In-Place Jump)
-
-- **Height Maximization ($w_h = 15.0$)**: Rewards root position elevation above nominal standing height ($z_0 = 0.72\text{m}$).
-- **Upward Velocity ($w_v = 10.0$)**: Rewards positive vertical velocity $\max(0, v_z)$.
-- **Strict In-Place Constraint ($w_d = 4.0$)**: Heavy L2 penalty on planar velocity drift $\|v_{xy}\|^2$.
-- **Action Smoothness & Joint Limit Penalties**: Ensures physically feasible actuator torques and avoids joint limit collisions.
-
----
-
-## 📜 License
-This project is licensed under the MIT License.
+## License
+MIT License
